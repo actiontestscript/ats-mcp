@@ -1,0 +1,54 @@
+stages:
+  - build
+  - publish
+
+default:
+  image: node:20-alpine
+  cache:
+    key:
+      files:
+        - package-lock.json
+    paths:
+      - node_modules/
+
+variables:
+  npm_config_cache: "$CI_PROJECT_DIR/.npm"
+
+# ============================================================
+# Build — runs on every push and merge request
+# ============================================================
+build:
+  stage: build
+  script:
+    - npm ci --prefer-offline --no-audit
+    - npm run build
+  artifacts:
+    paths:
+      - dist/
+    expire_in: 1 week
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+    - if: $CI_COMMIT_BRANCH
+
+# ============================================================
+# Publish to npm — runs only on semver tags (v0.1.0, v1.2.3, …)
+# Requires the NPM_TOKEN variable configured in GitLab project CI/CD
+# settings (masked, protected, scope: protected tags).
+# ============================================================
+publish:
+  stage: publish
+  script:
+    - npm ci --prefer-offline --no-audit
+    - npm run build
+    - echo "//registry.npmjs.org/:_authToken=${NPM_TOKEN}" > ~/.npmrc
+    # Sanity check that the tag matches the version in package.json
+    - |
+      PKG_VERSION=$(node -p "require('./package.json').version")
+      TAG_VERSION="${CI_COMMIT_TAG#v}"
+      if [ "$PKG_VERSION" != "$TAG_VERSION" ]; then
+        echo "Tag $CI_COMMIT_TAG does not match package.json version $PKG_VERSION" >&2
+        exit 1
+      fi
+    - npm publish --access public
+  rules:
+    - if: $CI_COMMIT_TAG =~ /^v\d+\.\d+\.\d+$/

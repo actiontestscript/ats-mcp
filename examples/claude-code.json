@@ -1,0 +1,11 @@
+{
+  "mcpServers": {
+    "ats": {
+      "command": "npx",
+      "args": ["-y", "ats-mcp@latest"],
+      "env": {
+        "ATS_VERSION": "3.6.6"
+      }
+    }
+  }
+}

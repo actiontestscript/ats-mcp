@@ -1,0 +1,49 @@
+{
+  "name": "ats-mcp",
+  "version": "0.1.0",
+  "description": "MCP server that lets LLMs drive ActionTestScript (ATS) — test automation across web, mobile, desktop, and API, powered by ats-core's REPL.",
+  "type": "module",
+  "main": "dist/index.js",
+  "bin": {
+    "ats-mcp": "dist/index.js"
+  },
+  "scripts": {
+    "build": "tsc",
+    "start": "node dist/index.js",
+    "dev": "tsc --watch",
+    "prepublishOnly": "npm run build"
+  },
+  "keywords": [
+    "mcp",
+    "model-context-protocol",
+    "claude",
+    "ats",
+    "actiontestscript",
+    "test-automation",
+    "selenium",
+    "appium"
+  ],
+  "author": "Agilitest",
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "https://gitlab.com/actiontestscript/ats-mcp"
+  },
+  "files": [
+    "dist/",
+    "pom.xml",
+    "README.md",
+    "LICENSE"
+  ],
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.0.0",
+    "zod": "^3.23.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "typescript": "^5.5.0"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}
