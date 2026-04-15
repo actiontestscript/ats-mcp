@@ -20,7 +20,7 @@ variables:
 build:
   stage: build
   script:
-    - npm ci --prefer-offline --no-audit
+    - npm install --prefer-offline --no-audit
     - npm run build
   artifacts:
     paths:
@@ -38,7 +38,7 @@ build:
 publish:
   stage: publish
   script:
-    - npm ci --prefer-offline --no-audit
+    - npm install --prefer-offline --no-audit
     - npm run build
     - echo "//registry.npmjs.org/:_authToken=${NPM_TOKEN}" > ~/.npmrc
     # Sanity check that the tag matches the version in package.json
