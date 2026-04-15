@@ -1,13 +1,20 @@
 # ats-mcp
 
 An [MCP](https://modelcontextprotocol.io) server that lets an LLM drive
-[ActionTestScript](https://actiontestscript.org) test sessions — web, mobile,
-desktop, and API — through ats-core's built-in REPL.
+[ActionTestScript](https://actiontestscript.org) test sessions — web,
+mobile, desktop, and API — through ats-core's REPL.
 
 Use it with Claude Code, Claude Desktop, Cursor, or any MCP-capable client
 to have the assistant **actually interact** with a system under test:
 launch channels, click elements, capture screenshots, inspect the DOM or
-the mobile view hierarchy, and run ATS scripts — all as tool calls.
+the mobile view hierarchy, run ATS scripts — all as tool calls.
+
+Two distributions are available, both wired to the **same set of tools**:
+
+| | Install | Best for |
+|---|---|---|
+| **npm** | `npx -y ats-mcp` | Node-friendly devs, the broader MCP community |
+| **JAR** | Download `ats-mcp-X.Y.Z.jar` from [Releases](https://gitlab.com/actiontestscript/ats-mcp/-/releases) | Users who already have Java but no Node |
 
 ## How it works
 
@@ -15,43 +22,35 @@ the mobile view hierarchy, and run ATS scripts — all as tool calls.
 MCP client (Claude Code / Desktop / …)
          │
          ▼
-    ats-mcp (Node.js)           ← this package
+   ats-mcp launcher  (Node OR Java — see /node and /java in this repo)
          │
-   spawns / HTTP
+   spawns / loads
          │
          ▼
-  AtsReplServer (ats-core)      ← Java, resolved via Maven
+  AtsReplServer (ats-core)
          │
   ┌──────┼──────┬───────┐
   ▼      ▼      ▼       ▼
  web   mobile  desktop api
 ```
 
-On first invocation, `ats-mcp` uses Maven to resolve `ats-core` + its
-transitive dependencies into your local `~/.m2` cache, then launches
-`com.ats.tools.AtsReplServer` on an ephemeral port and keeps it alive for
-the session.
+On first use, the launcher checks `~/.actiontestscript/libs/` for ats-core
+and downloads the official bundle from
+`https://actiontestscript.org/releases/ats-libs/<version>.zip` if missing.
+Browser drivers are auto-managed by ats-core itself (it pulls from
+`actiontestscript.org/releases/ats-drivers/...` per browser/version on
+first `start_channel`).
 
 ## Prerequisites
 
-- **Node.js** 18+
-- **Java** 17+ (for ats-core)
-- **Maven** 3.8+ on `PATH` (or set `MVN_BIN`)
-
-## Install
-
-```bash
-npm install -g ats-mcp
-```
-
-Or use via `npx` in your MCP client config (recommended — always pulls the
-latest version).
+- **Java 17+** (always required — ats-core is JVM)
+- Node 18+ (only if you use the npm distribution)
 
 ## Configure your MCP client
 
 ### Claude Code
 
-Add to `.claude/settings.json` in the project, or globally:
+Add a `.mcp.json` at the project root:
 
 ```json
 {
@@ -59,6 +58,19 @@ Add to `.claude/settings.json` in the project, or globally:
     "ats": {
       "command": "npx",
       "args": ["-y", "ats-mcp@latest"]
+    }
+  }
+}
+```
+
+Or, with the JAR:
+
+```json
+{
+  "mcpServers": {
+    "ats": {
+      "command": "java",
+      "args": ["-jar", "/path/to/ats-mcp-0.2.0.jar"]
     }
   }
 }
@@ -66,27 +78,15 @@ Add to `.claude/settings.json` in the project, or globally:
 
 ### Claude Desktop
 
-Add to `claude_desktop_config.json`:
-
-```json
-{
-  "mcpServers": {
-    "ats": {
-      "command": "npx",
-      "args": ["-y", "ats-mcp@latest"]
-    }
-  }
-}
-```
+Same shape, in `claude_desktop_config.json`.
 
 ## Environment variables
 
-| Name                    | Purpose                                                          | Default        |
-|-------------------------|------------------------------------------------------------------|----------------|
-| `ATS_VERSION`           | Version of `com.actiontestscript:ats-automated-testing` to use.  | `3.6.6`        |
-| `JAVA_BIN`              | Path to the `java` executable.                                   | `java` on PATH |
-| `MVN_BIN`               | Path to the `mvn` executable.                                    | `mvn` on PATH  |
-| `ATS_READY_TIMEOUT_MS`  | How long to wait for AtsReplServer to start up.                  | `30000`        |
+| Name                    | Purpose                                                          | Default                                |
+|-------------------------|------------------------------------------------------------------|----------------------------------------|
+| `ATS_VERSION`           | Version of `ats-automated-testing` to bootstrap.                 | `3.6.6`                                |
+| `ATS_HOME`              | Where ATS libs and drivers live.                                  | `~/.actiontestscript`                  |
+| `JAVA_BIN`              | Path to the `java` executable.                                    | `java` on PATH                         |
 
 ## Tools exposed
 
@@ -104,20 +104,21 @@ Add to `claude_desktop_config.json`:
 | `list_elements`   | Enumerate interactable elements                           |
 | `run_ats_block`   | Execute a sequence of raw ATS action lines                |
 
-More tools (assertions, gestures, mobile-specific flows) will land in
-upcoming releases. For anything not yet covered, `run_ats_block` accepts
-arbitrary ATS lines.
+`run_ats_block` accepts arbitrary ATS action lines for anything not yet
+covered by a purpose-built tool.
 
-## Example session (from an LLM perspective)
+## Repo layout
 
 ```
-start_channel(name="site", type="web", target="https://example.com")
-screenshot()                     # → /tmp/ats-img-001.png
-click(element="A [@href='/about']")
-capture_tree()                   # → full DOM dump
-send_keys(element="INPUT [@name='q']", text="hello")
-stop_channel(name="site")
+ats-mcp/
+├── node/      — TypeScript implementation (published to npm)
+├── java/      — Maven implementation (released as a fat JAR)
+├── README.md
+└── .gitlab-ci.yml
 ```
+
+Both implementations target the same protocol surface and share the same
+tool definitions.
 
 ## License
 

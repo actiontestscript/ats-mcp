@@ -4,18 +4,16 @@ import { formatResult, type McpToolResult } from "./util.js";
 
 export const startChannelSchema = {
   name: z.string().describe("Logical channel name (e.g. 'myApp', 'site1')."),
-  type: z.enum(["web", "mobile", "desktop", "api"])
-    .describe("Channel type: web (browser via WebDriver), mobile (Android/iOS via mobile-station), desktop, or api."),
   target: z.string()
-    .describe("Target for the channel: URL for web, 'mobile://ip:port/package' for mobile, executable path for desktop, base URL for api."),
+    .describe("Browser name (web: chrome/firefox/msedge/brave/opera), executable path (desktop), mobile-station endpoint (mobile), or base URL (api)."),
 };
 
 export async function startChannel(
   ats: AtsClient,
-  args: { name: string; type: string; target: string },
+  args: { name: string; target: string },
 ): Promise<McpToolResult> {
-  const cmd = `channel-start -> ${args.name} -> ${args.target}`;
-  const res = await ats.exec(cmd, 120);
+  // BiDi console + network recording is auto-enabled by ats-core in REPL/MCP mode.
+  const res = await ats.exec(`channel-start -> ${args.name} -> ${args.target}`, 120);
   return formatResult(res);
 }
 

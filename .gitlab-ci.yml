@@ -2,53 +2,106 @@ stages:
   - build
   - publish
 
-default:
+# ============================================================
+# Node implementation (npm package: ats-mcp)
+# ============================================================
+build_node:
+  stage: build
   image: node:20-alpine
   cache:
     key:
       files:
-        - package-lock.json
+        - node/package-lock.json
     paths:
-      - node_modules/
-
-variables:
-  npm_config_cache: "$CI_PROJECT_DIR/.npm"
-
-# ============================================================
-# Build — runs on every push and merge request
-# ============================================================
-build:
-  stage: build
+      - node/node_modules/
+  variables:
+    npm_config_cache: "$CI_PROJECT_DIR/.npm"
   script:
+    - cd node
     - npm install --prefer-offline --no-audit
     - npm run build
   artifacts:
     paths:
-      - dist/
+      - node/dist/
     expire_in: 1 week
   rules:
     - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+      changes: [node/**/*, .gitlab-ci.yml]
     - if: $CI_COMMIT_BRANCH
+      changes: [node/**/*, .gitlab-ci.yml]
+    - if: $CI_COMMIT_TAG =~ /^v\d+\.\d+\.\d+$/
 
-# ============================================================
-# Publish to npm — runs only on semver tags (v0.1.0, v1.2.3, …)
-# Requires the NPM_TOKEN variable configured in GitLab project CI/CD
-# settings (masked, protected, scope: protected tags).
-# ============================================================
-publish:
+publish_node:
   stage: publish
+  image: node:20-alpine
   script:
+    - cd node
     - npm install --prefer-offline --no-audit
     - npm run build
     - echo "//registry.npmjs.org/:_authToken=${NPM_TOKEN}" > ~/.npmrc
-    # Sanity check that the tag matches the version in package.json
     - |
       PKG_VERSION=$(node -p "require('./package.json').version")
       TAG_VERSION="${CI_COMMIT_TAG#v}"
       if [ "$PKG_VERSION" != "$TAG_VERSION" ]; then
-        echo "Tag $CI_COMMIT_TAG does not match package.json version $PKG_VERSION" >&2
+        echo "Tag $CI_COMMIT_TAG does not match node/package.json version $PKG_VERSION" >&2
         exit 1
       fi
     - npm publish --access public
+  rules:
+    - if: $CI_COMMIT_TAG =~ /^v\d+\.\d+\.\d+$/
+
+# ============================================================
+# Java implementation (standalone JAR, attached to GitLab Release)
+# ============================================================
+build_java:
+  stage: build
+  image: maven:3.9-eclipse-temurin-17-alpine
+  cache:
+    key: maven-cache
+    paths:
+      - .m2/repository/
+  variables:
+    MAVEN_OPTS: "-Dmaven.repo.local=$CI_PROJECT_DIR/.m2/repository"
+  script:
+    - cd java
+    - mvn -B package -DskipTests
+  artifacts:
+    paths:
+      - java/target/ats-mcp-*.jar
+    exclude:
+      - java/target/original-ats-mcp-*.jar
+    expire_in: 1 week
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+      changes: [java/**/*, .gitlab-ci.yml]
+    - if: $CI_COMMIT_BRANCH
+      changes: [java/**/*, .gitlab-ci.yml]
+    - if: $CI_COMMIT_TAG =~ /^v\d+\.\d+\.\d+$/
+
+publish_java:
+  stage: publish
+  image: registry.gitlab.com/gitlab-org/release-cli:latest
+  needs:
+    - job: build_java
+      artifacts: true
+  script:
+    - |
+      JAR=$(ls java/target/ats-mcp-*.jar | grep -v '^java/target/original-' | head -1)
+      echo "Uploading $JAR to GitLab Generic Package Registry…"
+      curl --header "JOB-TOKEN: $CI_JOB_TOKEN" \
+           --upload-file "$JAR" \
+           "${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/packages/generic/ats-mcp/${CI_COMMIT_TAG#v}/$(basename $JAR)"
+  release:
+    tag_name: $CI_COMMIT_TAG
+    name: "ats-mcp $CI_COMMIT_TAG"
+    description: |
+      Available distributions:
+      - npm: `ats-mcp@${CI_COMMIT_TAG#v}` (`npx -y ats-mcp@${CI_COMMIT_TAG#v}`)
+      - JAR: download below, then `java -jar ats-mcp-${CI_COMMIT_TAG#v}.jar`
+    assets:
+      links:
+        - name: "ats-mcp-${CI_COMMIT_TAG#v}.jar"
+          url: "${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/packages/generic/ats-mcp/${CI_COMMIT_TAG#v}/ats-mcp-${CI_COMMIT_TAG#v}.jar"
+          link_type: package
   rules:
     - if: $CI_COMMIT_TAG =~ /^v\d+\.\d+\.\d+$/

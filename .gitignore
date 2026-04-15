@@ -1,7 +1,9 @@
 node_modules/
 dist/
+target/
+.m2/
 *.log
 .DS_Store
 .vscode/
 .idea/
-target/
+.npm/
