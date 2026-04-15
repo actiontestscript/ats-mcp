@@ -100,7 +100,7 @@ async function main() {
   const client = new AtsClient(`http://127.0.0.1:${ats.port}`);
 
   const server = new Server(
-    { name: "ats-mcp", version: "0.3.0" },
+    { name: "ats-mcp", version: "0.3.1" },
     { capabilities: { tools: {} } },
   );
 

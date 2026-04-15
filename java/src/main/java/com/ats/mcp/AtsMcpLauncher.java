@@ -126,7 +126,7 @@ public final class AtsMcpLauncher {
             new StdioServerTransportProvider(json, forwardedIn, realStdout);
 
         McpSyncServer server = McpServer.sync(transport)
-            .serverInfo("ats-mcp", "0.3.0")
+            .serverInfo("ats-mcp", "0.3.1")
             .capabilities(ServerCapabilities.builder().tools(true).build())
             .tools(
                 toolStartChannel(json, ats),
