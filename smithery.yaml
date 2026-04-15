@@ -1,0 +1,34 @@
+# Smithery manifest — https://smithery.ai
+#
+# Tells Smithery how to install and launch ats-mcp when a user clicks
+# "Install". Config options are optional — sensible defaults ship with
+# the npm package so zero-config install works out of the box.
+
+startCommand:
+  type: stdio
+  configSchema:
+    type: object
+    properties:
+      atsVersion:
+        type: string
+        default: "3.6.6"
+        description: "Version of ats-automated-testing to bootstrap into ~/.actiontestscript/libs/. Keep default unless you have a specific compatibility need."
+      atsHome:
+        type: string
+        description: "Override for ~/.actiontestscript — where libs, system driver, and browser drivers live."
+      javaBin:
+        type: string
+        description: "Path to the `java` executable. Defaults to `java` on PATH — Java 17+ is required."
+    required: []
+  commandFunction: |
+    (config) => {
+      const env = {};
+      if (config.atsVersion) env.ATS_VERSION = config.atsVersion;
+      if (config.atsHome)    env.ATS_HOME    = config.atsHome;
+      if (config.javaBin)    env.JAVA_BIN    = config.javaBin;
+      return {
+        command: 'npx',
+        args: ['-y', 'ats-mcp@latest'],
+        env,
+      };
+    }
