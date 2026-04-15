@@ -19,7 +19,111 @@ import * as zlib from "node:zlib";
 import { Readable } from "node:stream";
 
 const LIBS_BASE = "https://actiontestscript.org/releases/ats-libs";
+const DRIVERS_BASE = "https://actiontestscript.org/releases/ats-drivers";
 const DEFAULT_VERSION = "3.6.6";
+
+type DriverOs = { path: string; exe: string; ext: "zip" | "tgz" };
+
+function detectDriverOs(): DriverOs {
+  if (process.platform === "win32") return { path: "windows", exe: "windowsdriver.exe", ext: "zip" };
+  if (process.platform === "darwin") return { path: "macos",   exe: "macosdriver",       ext: "tgz" };
+  return { path: "linux", exe: "linuxdriver", ext: "tgz" };
+}
+
+function driversDir(): string {
+  return path.join(atsHome(), "drivers");
+}
+
+async function runDriverVersion(exe: string): Promise<string | null> {
+  return new Promise(resolve => {
+    const child = spawn(exe, ["-version"], { windowsHide: true });
+    let out = "";
+    child.stdout?.on("data", d => out += d.toString());
+    child.on("error", () => resolve(null));
+    child.on("close", () => {
+      // Expected: "WindowsDriver 2.0.1" — last whitespace-separated token.
+      const parts = out.trim().split(/\s+/);
+      resolve(parts.length > 0 ? parts[parts.length - 1] : null);
+    });
+  });
+}
+
+function cmpSemver(a: string, b: string): number {
+  const pa = a.split(".").map(n => parseInt(n, 10));
+  const pb = b.split(".").map(n => parseInt(n, 10));
+  for (let i = 0; i < 3; i++) {
+    if (pa[i] !== pb[i]) return pa[i] - pb[i];
+  }
+  return 0;
+}
+
+async function fetchLatestDriverVersion(os: DriverOs): Promise<string> {
+  const resp = await fetch(`${DRIVERS_BASE}/${os.path}/system/`);
+  if (!resp.ok) throw new Error(`HTTP ${resp.status} on listing`);
+  const html = await resp.text();
+  const pat = new RegExp(`href="(\\d+\\.\\d+\\.\\d+)\\.${os.ext}"`, "g");
+  let best: string | null = null;
+  let m: RegExpExecArray | null;
+  while ((m = pat.exec(html)) !== null) {
+    if (!best || cmpSemver(m[1], best) > 0) best = m[1];
+  }
+  if (!best) throw new Error(`No driver versions found at ${DRIVERS_BASE}/${os.path}/system/`);
+  return best;
+}
+
+async function extractTgz(archive: string, destDir: string): Promise<void> {
+  // tar is ubiquitous on macOS/Linux; never called on Windows.
+  return new Promise((resolve, reject) => {
+    const child = spawn("tar", ["-xzf", archive, "-C", destDir], { windowsHide: true });
+    let stderr = "";
+    child.stderr?.on("data", d => stderr += d.toString());
+    child.on("error", reject);
+    child.on("close", code => code === 0
+      ? resolve()
+      : reject(new Error(`tar exit ${code}: ${stderr.trim()}`)));
+  });
+}
+
+async function ensureSystemDriver(): Promise<void> {
+  const os = detectDriverOs();
+  const dir = driversDir();
+  const exe = path.join(dir, os.exe);
+  let local: string | null = null;
+  try {
+    if (fs.existsSync(exe)) local = await runDriverVersion(exe);
+  } catch {}
+  let remote: string;
+  try {
+    remote = await fetchLatestDriverVersion(os);
+  } catch (e) {
+    if (local) {
+      process.stderr.write(`[ats-mcp] using cached system driver ${local} (offline: ${(e as Error).message})\n`);
+      return;
+    }
+    throw new Error(`Cannot fetch driver list and no local cache: ${(e as Error).message}`);
+  }
+  if (local === remote) {
+    process.stderr.write(`[ats-mcp] system driver up-to-date (${remote})\n`);
+    return;
+  }
+  process.stderr.write(`[ats-mcp] installing system driver ${local ? local + " → " : ""}${remote}\n`);
+  await fsp.mkdir(dir, { recursive: true });
+  const archive = path.join(atsHome(), `system-driver-${remote}.${os.ext}`);
+  const url = `${DRIVERS_BASE}/${os.path}/system/${remote}.${os.ext}`;
+  const resp = await fetch(url);
+  if (!resp.ok || !resp.body) throw new Error(`Failed to download ${url}: HTTP ${resp.status}`);
+  const out = fs.createWriteStream(archive);
+  await pipeline(Readable.fromWeb(resp.body as any), out);
+  if (os.ext === "zip") {
+    await unzipTo(archive, dir);
+  } else {
+    await extractTgz(archive, dir);
+  }
+  await fsp.unlink(archive);
+  if (os.path !== "windows") {
+    try { await fsp.chmod(exe, 0o755); } catch {}
+  }
+}
 
 export interface AtsServer {
   port: number;
@@ -172,6 +276,7 @@ export async function launchAts(opts: {
 } = {}): Promise<AtsServer> {
   const version = opts.atsVersion ?? process.env.ATS_VERSION ?? DEFAULT_VERSION;
   await ensureLibs(version);
+  await ensureSystemDriver();
 
   const javaBin = opts.javaBin ?? process.env.JAVA_BIN ?? "java";
   const port = await findFreePort();

@@ -34,6 +34,15 @@ import java.util.zip.ZipInputStream;
 final class AtsBootstrap {
 
     private static final String LIBS_BASE = "https://actiontestscript.org/releases/ats-libs/";
+    private static final String DRIVERS_BASE = "https://actiontestscript.org/releases/ats-drivers/";
+
+    private enum DriverOs {
+        WINDOWS("windows", "windowsdriver.exe", "zip"),
+        MACOS  ("macos",   "macosdriver",       "tgz"),
+        LINUX  ("linux",   "linuxdriver",       "tgz");
+        final String path, exe, ext;
+        DriverOs(String p, String e, String x) { path = p; exe = e; ext = x; }
+    }
 
     private final String atsVersion;
     private final Path atsHome;
@@ -49,6 +58,116 @@ final class AtsBootstrap {
 
     Path libsDir() {
         return atsHome.resolve("libs");
+    }
+
+    Path driversDir() {
+        return atsHome.resolve("drivers");
+    }
+
+    /**
+     * Ensure ~/.actiontestscript/drivers/ has the latest system driver (the
+     * one that drives desktop apps — browser drivers are fetched on-demand
+     * by ats-core itself). Compares local {@code <driver> -version} output
+     * against the Apache-index listing of available versions and upgrades
+     * if newer. On network failure: falls back to whatever is cached, or
+     * fails if nothing is cached.
+     */
+    void ensureSystemDriver() throws IOException, InterruptedException {
+        DriverOs os = detectOs();
+        Path dir = driversDir();
+        Path exe = dir.resolve(os.exe);
+        String local = null;
+        if (Files.exists(exe)) {
+            try { local = runDriverVersion(exe); } catch (Exception ignored) {}
+        }
+        String remote;
+        try {
+            remote = fetchLatestDriverVersion(os);
+        } catch (Exception e) {
+            if (local != null) {
+                System.err.println("[ats-mcp] using cached system driver " + local
+                    + " (offline: " + e.getMessage() + ")");
+                return;
+            }
+            throw new IOException("Cannot fetch driver list and no local cache: " + e.getMessage(), e);
+        }
+        if (remote.equals(local)) {
+            System.err.println("[ats-mcp] system driver up-to-date (" + remote + ")");
+            return;
+        }
+        System.err.println("[ats-mcp] installing system driver "
+            + (local == null ? "" : local + " → ") + remote);
+        Files.createDirectories(dir);
+        Path archive = atsHome.resolve("system-driver-" + remote + "." + os.ext);
+        download(DRIVERS_BASE + os.path + "/system/" + remote + "." + os.ext, archive);
+        if ("zip".equals(os.ext)) {
+            unzip(archive, dir);
+        } else {
+            extractTgz(archive, dir);
+        }
+        Files.deleteIfExists(archive);
+        if (os != DriverOs.WINDOWS && Files.exists(exe)) {
+            try { exe.toFile().setExecutable(true); } catch (Exception ignored) {}
+        }
+    }
+
+    private static DriverOs detectOs() {
+        String name = System.getProperty("os.name", "").toLowerCase();
+        if (name.contains("win")) return DriverOs.WINDOWS;
+        if (name.contains("mac") || name.contains("darwin")) return DriverOs.MACOS;
+        return DriverOs.LINUX;
+    }
+
+    private static String runDriverVersion(Path exe) throws IOException, InterruptedException {
+        Process p = new ProcessBuilder(exe.toString(), "-version")
+            .redirectErrorStream(true).start();
+        String out = new String(p.getInputStream().readAllBytes());
+        p.waitFor();
+        // Expected format: "WindowsDriver 2.0.1" — take the last whitespace-separated token.
+        String[] parts = out.trim().split("\\s+");
+        return parts.length > 0 ? parts[parts.length - 1] : null;
+    }
+
+    private static String fetchLatestDriverVersion(DriverOs os) throws IOException, InterruptedException {
+        HttpClient client = HttpClient.newBuilder()
+            .followRedirects(HttpClient.Redirect.NORMAL)
+            .connectTimeout(Duration.ofSeconds(10)).build();
+        HttpResponse<String> resp = client.send(
+            HttpRequest.newBuilder(URI.create(DRIVERS_BASE + os.path + "/system/"))
+                .timeout(Duration.ofSeconds(15)).build(),
+            HttpResponse.BodyHandlers.ofString());
+        if (resp.statusCode() / 100 != 2) throw new IOException("HTTP " + resp.statusCode());
+        java.util.regex.Pattern pat = java.util.regex.Pattern.compile(
+            "href=\"(\\d+\\.\\d+\\.\\d+)\\." + os.ext + "\"");
+        java.util.regex.Matcher m = pat.matcher(resp.body());
+        String best = null;
+        while (m.find()) {
+            String v = m.group(1);
+            if (best == null || compareSemver(v, best) > 0) best = v;
+        }
+        if (best == null) throw new IOException("No driver versions found at " + DRIVERS_BASE + os.path + "/system/");
+        return best;
+    }
+
+    private static int compareSemver(String a, String b) {
+        String[] pa = a.split("\\.");
+        String[] pb = b.split("\\.");
+        for (int i = 0; i < 3; i++) {
+            int diff = Integer.parseInt(pa[i]) - Integer.parseInt(pb[i]);
+            if (diff != 0) return diff;
+        }
+        return 0;
+    }
+
+    private static void extractTgz(Path archive, Path destDir) throws IOException, InterruptedException {
+        // tar is ubiquitous on macOS/Linux; we never hit this branch on Windows.
+        ProcessBuilder pb = new ProcessBuilder(
+            "tar", "-xzf", archive.toString(), "-C", destDir.toString());
+        pb.redirectErrorStream(true);
+        Process p = pb.start();
+        String out = new String(p.getInputStream().readAllBytes());
+        int code = p.waitFor();
+        if (code != 0) throw new IOException("tar failed (" + code + "): " + out);
     }
 
     /**

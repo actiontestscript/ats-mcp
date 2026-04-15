@@ -1,6 +1,6 @@
 {
   "name": "ats-mcp",
-  "version": "0.3.1",
+  "version": "0.4.0",
   "description": "MCP server that lets LLMs drive ActionTestScript (ATS) — test automation across web, mobile, desktop, and API, powered by ats-core's REPL.",
   "type": "module",
   "main": "dist/index.js",

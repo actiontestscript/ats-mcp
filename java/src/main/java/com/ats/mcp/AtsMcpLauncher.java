@@ -57,6 +57,7 @@ public final class AtsMcpLauncher {
         String atsVersion = System.getenv().getOrDefault("ATS_VERSION", "3.6.6");
         AtsBootstrap boot = new AtsBootstrap(atsVersion);
         boot.ensureLibs();
+        boot.ensureSystemDriver();
 
         // Spawn AtsReplServer as a fresh JVM child process so its classpath is
         // the system CL (BiDi Augmenter requires this) and its lifecycle is
@@ -126,7 +127,7 @@ public final class AtsMcpLauncher {
             new StdioServerTransportProvider(json, forwardedIn, realStdout);
 
         McpSyncServer server = McpServer.sync(transport)
-            .serverInfo("ats-mcp", "0.3.1")
+            .serverInfo("ats-mcp", "0.4.0")
             .capabilities(ServerCapabilities.builder().tools(true).build())
             .tools(
                 toolStartChannel(json, ats),
