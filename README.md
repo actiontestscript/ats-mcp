@@ -34,12 +34,20 @@ MCP client (Claude Code / Desktop / …)
  web   mobile  desktop api
 ```
 
-On first use, the launcher checks `~/.actiontestscript/libs/` for ats-core
-and downloads the official bundle from
-`https://actiontestscript.org/releases/ats-libs/<version>.zip` if missing.
-Browser drivers are auto-managed by ats-core itself (it pulls from
-`actiontestscript.org/releases/ats-drivers/...` per browser/version on
-first `start_channel`).
+On first use, the launcher provisions everything ATS needs under
+`~/.actiontestscript/`:
+
+- **libs** — downloaded from
+  `https://actiontestscript.org/releases/ats-libs/<version>.zip` if
+  `~/.actiontestscript/libs/` is missing.
+- **system driver** (for desktop-app automation) — latest version pulled
+  from `https://actiontestscript.org/releases/ats-drivers/<os>/system/`,
+  upgraded automatically when a newer one is published.
+- **browser drivers** — fetched on-demand by ats-core itself on the
+  first `start_channel` per browser/version.
+
+No manual install step — `npx -y ats-mcp` or `java -jar ats-mcp.jar` is
+enough to go from zero to web/desktop/api automation.
 
 ## Prerequisites
 
@@ -70,7 +78,7 @@ Or, with the JAR:
   "mcpServers": {
     "ats": {
       "command": "java",
-      "args": ["-jar", "/path/to/ats-mcp-0.2.0.jar"]
+      "args": ["-jar", "/path/to/ats-mcp-0.4.0.jar"]
     }
   }
 }
@@ -90,22 +98,73 @@ Same shape, in `claude_desktop_config.json`.
 
 ## Tools exposed
 
-| Tool              | What it does                                              |
-|-------------------|-----------------------------------------------------------|
-| `start_channel`   | Open a web / mobile / desktop / api channel              |
-| `stop_channel`    | Close a channel                                           |
-| `switch_channel`  | Make a channel active                                     |
-| `goto_url`        | Navigate to a URL (web)                                   |
-| `click`           | Mouse-click on an element                                 |
-| `send_keys`       | Type text into an element                                 |
-| `scroll`          | Scroll the active channel                                 |
-| `screenshot`      | Capture a PNG of the current state                        |
-| `capture_tree`    | Dump the DOM / view hierarchy                             |
-| `list_elements`   | Enumerate interactable elements                           |
-| `run_ats_block`   | Execute a sequence of raw ATS action lines                |
+**30 tools**, grouped by purpose:
 
-`run_ats_block` accepts arbitrary ATS action lines for anything not yet
-covered by a purpose-built tool.
+**Session / channels**
+| Tool | What it does |
+|---|---|
+| `start_channel` | Open a web / mobile / desktop / api / SAP channel |
+| `stop_channel` | Close a channel |
+| `switch_channel` | Make a channel active |
+
+**Navigation (web)**
+| Tool | What it does |
+|---|---|
+| `goto_url` | Navigate to a URL |
+| `navigate_back` | Browser history back |
+| `navigate_forward` | Browser history forward |
+| `refresh` | Reload the current page |
+
+**Interaction**
+| Tool | What it does |
+|---|---|
+| `click` | Mouse-click on an element |
+| `hover` | Mouse-over an element |
+| `send_keys` | Type text into an element |
+| `press_key` | Press a special key (ENTER, TAB, arrows, F-keys…) |
+| `scroll` | Scroll an element by a signed pixel offset |
+| `drag` / `drop` | Two-step drag-and-drop on source → target |
+| `select_option` | Select a `<select>` option by text/value/index |
+| `file_upload` | Upload a local file to a file-input |
+| `handle_dialog` | Accept/dismiss/default a JS alert/confirm/prompt |
+
+**Inspection**
+| Tool | What it does |
+|---|---|
+| `screenshot` | Capture a PNG of the current state |
+| `capture_tree` | Dump the DOM / view hierarchy |
+| `find_elements` | Enumerate elements matching a CSS selector (web) or SAP tag |
+| `evaluate_js` | Run JavaScript in the page and return its value |
+| `console_logs` | JS console messages captured on the active web channel |
+| `network_list` | HTTP requests captured (with index for `network_detail`) |
+| `network_detail` | Full request/response for one exchange |
+| `network_cookies` | Cookies on the active web channel |
+
+**Window / tabs**
+| Tool | What it does |
+|---|---|
+| `window_resize` | Resize (and optionally move) the window |
+| `window_switch` | Switch tabs by index / name / URL substring |
+| `window_new_tab` | Open a new tab, optionally at a URL |
+| `window_close` | Close the current tab/window |
+
+**Escape hatch**
+| Tool | What it does |
+|---|---|
+| `run_ats_block` | Execute a sequence of raw ATS action lines |
+
+## Positioning vs Playwright MCP
+
+ats-mcp covers the same interaction surface as `@playwright/mcp` for the
+web, plus three things Playwright doesn't do:
+
+- **Multi-platform** — web, mobile (Android/iOS physical, simulators,
+  emulators, Genymotion Cloud), desktop apps (via the ATS system driver),
+  REST/SOAP APIs, and SAP GUI.
+- **Implicit wait built-in** — element lookups retry with backoff, so
+  the LLM doesn't need to stitch `wait_for` calls around every action.
+- **Raw escape hatch** — `run_ats_block` exposes the full ATS action
+  vocabulary when a purpose-built tool isn't enough.
 
 ## Repo layout
 
