@@ -51,8 +51,13 @@ enough to go from zero to web/desktop/api automation.
 
 ## Prerequisites
 
-- **Java 17+** (always required — ats-core is JVM)
-- Node 18+ (only if you use the npm distribution)
+- **Java 17+** (always required — ats-core is JVM). Install from
+  [Adoptium Temurin](https://adoptium.net/) or your package manager.
+- **Node 18+** (only if you use the npm distribution). Install from
+  [nodejs.org](https://nodejs.org/) or your package manager.
+
+No Maven required — both distributions ship pre-built. Maven is only
+needed to build the JAR from source (see `java/`).
 
 ## Configure your MCP client
 
