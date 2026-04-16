@@ -13,7 +13,7 @@ Two distributions are available, both wired to the **same set of tools**:
 
 | | Install | Best for |
 |---|---|---|
-| **npm** | `npx -y ats-mcp` | Node-friendly devs, the broader MCP community |
+| **npm** | `npx -y ats-mcp` ([package](https://www.npmjs.com/package/ats-mcp)) | Node-friendly devs, the broader MCP community |
 | **JAR** | Download `ats-mcp-X.Y.Z.jar` from [Releases](https://gitlab.com/actiontestscript/ats-mcp/-/releases) | Users who already have Java but no Node |
 
 ## How it works
